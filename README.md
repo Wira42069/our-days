@@ -4,7 +4,7 @@ Shows photos and videos of her from the albums you choose, laid out differently 
 
 ## Install on a Samsung Galaxy
 
-1. On the phone, sign in to GitHub in the browser and open this repository's **Releases** page.
+1. On the phone, open this repository's **Releases** page in the browser.
 2. Download `our-days.apk` and open it. Allow your browser to install apps when asked.
 3. If the phone blocks it, turn off **Settings > Security and privacy > Auto Blocker**, install, then turn it back on.
 4. Open the app, tap **Allow all** for photos, and choose her albums.

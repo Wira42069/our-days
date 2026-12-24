@@ -64,7 +64,7 @@ GitHub compiles and tests every push. Nothing is installed on this PC.
 
 ## GitHub
 
-- Private repository by default.
+- The repository is public, so anyone can see the code and download the app.
 - Photos never go into the repository.
 - The signing key is in the `signing` folder on this PC and is never uploaded with the code (GitHub holds an encrypted copy for building). Back that folder up. Without it, an update means uninstalling first and losing favourites.
 
