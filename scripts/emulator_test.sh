@@ -16,7 +16,7 @@ import re,sys
 want=sys.argv[1]
 page=sys.stdin.read()
 # The emulator launcher sometimes freezes and covers the app. Our own app freezing must still fail.
-if "isn&apos;t responding" in page and "Our Days isn" not in page: want="Wait"
+if re.search(r"isn(&apos;|&#39;|.)t responding",page) and "Our Days isn" not in page: want="Wait"
 for n in re.findall(r"<node [^>]*>", page):
     t=re.search(r" text=\"([^\"]*)\"",n); c=re.search(r"content-desc=\"([^\"]*)\"",n)
     if want in ((t and t[1]),(c and c[1])):
