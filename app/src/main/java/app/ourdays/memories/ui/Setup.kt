@@ -80,7 +80,10 @@ fun Albums(model: AppModel, first: Boolean, onDone: () -> Unit) {
         TopRow(if (first) "Which albums is she in?" else "Albums", if (first) null else onDone)
         val albums = model.albums
         if (albums?.isEmpty() == true) {
-            Text("No photos found on this phone.", Modifier.padding(20.dp).weight(1f), style = MaterialTheme.typography.bodyLarge)
+            Column(Modifier.padding(20.dp).weight(1f), Arrangement.spacedBy(16.dp)) {
+                Text("No photos found on this phone.", style = MaterialTheme.typography.bodyLarge)
+                MainButton("Look again") { model.loadAlbums() }
+            }
         } else LazyVerticalGrid(
             GridCells.Adaptive(150.dp), Modifier.weight(1f), contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),

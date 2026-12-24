@@ -54,6 +54,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val hiddenMedia by derivedStateOf { all.filter { it.key in hidden } }
 
     private var loading: Job? = null
+    private var listing: Job? = null
     private var wantedKey: String? = null
 
     private val watcher = object : ContentObserver(Handler(Looper.getMainLooper())) {
@@ -89,8 +90,21 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Lists the albums. Right after access is granted the gallery can still answer as if it were not,
+     * so an empty answer is checked again for a few seconds before it is believed.
+     */
     fun loadAlbums() {
-        viewModelScope.launch { albums = withContext(Dispatchers.IO) { gallery.albums() } }
+        listing?.cancel()
+        listing = viewModelScope.launch {
+            var found = withContext(Dispatchers.IO) { gallery.albums() }
+            for (pause in listOf(300L, 700L, 1_500L, 3_000L)) {
+                if (found.isNotEmpty() || access == Access.NONE) break
+                delay(pause)
+                found = withContext(Dispatchers.IO) { gallery.albums() }
+            }
+            albums = found
+        }
     }
 
     fun choose(ids: Set<Long>) {

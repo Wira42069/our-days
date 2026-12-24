@@ -43,6 +43,7 @@ for _ in $(seq 20); do
 done
 echo "gallery holds $have of $want photos"
 adb logcat -c
+trap "adb logcat -d > screens/log.txt" EXIT
 
 if [ "$part" = walkthrough ]; then
 echo "== Release build, first run =="
