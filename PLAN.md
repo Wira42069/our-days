@@ -40,7 +40,7 @@ An edition that needs more than the album has is skipped (for example, "Then and
 ## Widget
 
 - Resizable, photos only.
-- Changes a few times a day. Its frame style (polaroid, full picture, caption card) changes daily.
+- Changes every three hours. Its frame style (polaroid, full picture, caption card, photo strip) changes daily.
 - Tap to open that memory in the app.
 - Anyone who sees your home screen sees it. "Favourites only" controls which photos those are.
 
@@ -48,26 +48,25 @@ An edition that needs more than the album has is skipped (for example, "Then and
 
 - Kotlin and Jetpack Compose. Android 11 and newer.
 - **MediaStore** reads the gallery. **Coil** loads images, **Media3** plays video.
-- **Glance** for the widget. **WorkManager** for daily updates.
+- The widget and daily alarm use plain Android parts, with no extra libraries. The widget is drawn as one picture, so its frame can be a tilted print, a photo strip or a card.
 - A small local database stores albums, favourites, hidden items and viewing history.
 - **No internet permission.** The app cannot upload anything.
 
 Dates: photos received through WhatsApp and similar apps often lose their original date. The app reads the camera date first, then a date in the filename (`IMG-20240312-WA0001`), then the file date.
 
-## Build order
+## How it gets built
 
-0. **Setup.** Install build tools and put a tiny app with a test widget on your phone, to check Samsung keeps it updating.
-1. **Albums, timeline, viewer.** First version you can use.
-2. **Today, first three editions** (Story, Scrapbook, That day) and the no-repeat picker.
-3. **Widget and notification.**
-4. **Remaining editions** and special days.
-5. **GitHub release.** Signed APK built automatically and attached to a release.
+GitHub compiles and tests every push. Nothing is installed on this PC.
+
+- **Every push:** runs the tests, builds the app, checks the signature, and fails if the app ever gains internet permission.
+- **"Run workflow" on the Actions page:** also walks through the app on an emulator with drawn sample pictures and saves screenshots.
+- **A version tag such as `v1.0`:** publishes the APK on the Releases page.
 
 ## GitHub
 
 - Private repository by default.
 - Photos never go into the repository.
-- The signing key must be backed up. Without it, an update means uninstalling first.
+- The signing key is in the `signing` folder on this PC and is never uploaded with the code (GitHub holds an encrypted copy for building). Back that folder up. Without it, an update means uninstalling first and losing favourites.
 
 ## Things you will have to do yourself
 
@@ -80,12 +79,6 @@ Dates: photos received through WhatsApp and similar apps often lose their origin
 - Today in Indonesia it checks installs from seven app stores, so an APK downloaded from GitHub is not affected.
 - Google says it will cover all apps during 2027. Before then, register a free limited distribution account (up to 50 devices, no government ID): https://developer.android.com/developer-verification/guides/limited-distribution
 - The app's package name is registered there, so settle it before registering.
-
-## This PC
-
-- Java 11 is installed; the build needs Java 17.
-- No Android SDK.
-- C: has about 3 GB free, D: about 15 GB. All tools and build caches go on D:.
 
 ## Later ideas
 

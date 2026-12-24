@@ -7,7 +7,7 @@ val keystore: String? = System.getenv("KEYSTORE_FILE")
 
 android {
     namespace = "app.ourdays.memories"
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
 
     defaultConfig {
         applicationId = "app.ourdays.memories"
