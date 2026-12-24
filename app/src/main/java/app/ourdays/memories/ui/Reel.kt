@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -40,7 +41,7 @@ import app.ourdays.memories.data.Media
 fun ReelEdition(issue: Issue, active: Boolean, insets: PaddingValues) {
     // Counts up forever so that replaying restarts the timer even with a single item.
     var beat by remember(issue.id) { mutableIntStateOf(0) }
-    var loaded by remember(issue.id) { mutableIntStateOf(-1) }
+    val loaded = remember(issue.id) { mutableStateSetOf<Int>() }
     var paused by remember(issue.id) { mutableStateOf(false) }
     var ended by remember(issue.id) { mutableStateOf(false) }
     val items = issue.items
@@ -48,7 +49,7 @@ fun ReelEdition(issue: Issue, active: Boolean, insets: PaddingValues) {
     fun length(m: Media) = if (m.isVideo) m.durationMs.coerceIn(1_800, 6_000) else 2_300L
     val running = active && !paused && !ended
     LoadAhead(items, beat % items.size)
-    rememberTimer(issue.id to beat, length(item(beat)), running && loaded == beat) {
+    rememberTimer(issue.id to beat, length(item(beat)), running && beat in loaded) {
         if ((beat + 1) % items.size == 0) ended = true else beat++
     }
 
@@ -69,7 +70,7 @@ fun ReelEdition(issue: Issue, active: Boolean, insets: PaddingValues) {
                 }
             },
             label = "reel",
-        ) { b -> Stage(item(b), running && b == beat, length(item(b)), b % 2 == 0) { loaded = b } }
+        ) { b -> Stage(item(b), running && b == beat, length(item(b)), b % 2 == 0) { loaded += b } }
 
         Column(Modifier.fillMaxWidth().background(TopShade).padding(top = insets.calculateTopPadding()).padding(20.dp, 16.dp, 20.dp, 48.dp)) {
             Text(issue.headline, color = Color.White, style = MaterialTheme.typography.displaySmall)

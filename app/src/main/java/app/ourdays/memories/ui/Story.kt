@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -97,17 +98,17 @@ val BottomShade = Brush.verticalGradient(listOf(Color.Transparent, Color.Black.c
 fun StoryEdition(issue: Issue, active: Boolean, insets: PaddingValues, favourites: Set<String>, onFavourite: (Media) -> Unit) {
     var at by rememberSaveable(issue.id) { mutableIntStateOf(0) }
     val index = at.coerceIn(issue.items.indices)
-    var loaded by remember(issue.id) { mutableIntStateOf(-1) }
+    val loaded = remember(issue.id) { mutableStateSetOf<Int>() }
     var held by remember { mutableStateOf(false) }
     val item = issue.items[index]
     fun length(m: Media) = if (m.isVideo) m.durationMs.coerceIn(2_500, 12_000) else 5_000L
     val step = { by: Int -> at = (index + by).coerceIn(issue.items.indices) }
-    val progress = rememberTimer(issue.id to index, length(item), active && !held && loaded == index) { step(1) }
+    val progress = rememberTimer(issue.id to index, length(item), active && !held && index in loaded) { step(1) }
     LoadAhead(issue.items, index)
 
     Box(Modifier.fillMaxSize()) {
         Crossfade(index, animationSpec = tween(500), label = "story") { i ->
-            issue.items.getOrNull(i)?.let { Stage(it, active && !held && i == index, length(it), i % 2 == 0) { loaded = i } }
+            issue.items.getOrNull(i)?.let { Stage(it, active && !held && i == index, length(it), i % 2 == 0) { loaded += i } }
         }
         Box(
             Modifier.fillMaxSize()
