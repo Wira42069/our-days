@@ -1,0 +1,108 @@
+name: Build
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      emulator:
+        description: Also test on an emulator and take screenshots
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+env:
+  VERSION_CODE: ${{ github.run_number }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v5
+        with: { gradle-version: 9.9.4 }
+      - run: bash scripts/fetch-fonts.sh
+      - run: gradle --console=plain --continue testDebugUnitTest assembleDebug
+      - uses: actions/upload-artifact@v4
+        with: { name: debug-apk, path: app/build/outputs/apk/debug/app-debug.apk, retention-days: 7 }
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v5
+        with: { gradle-version: 9.9.4 }
+      - run: bash scripts/fetch-fonts.sh
+      - name: Set version
+        run: echo "VERSION_NAME=$([[ $GITHUB_REF == refs/tags/v* ]] && echo "${GITHUB_REF_NAME#v}" || echo "dev-$GITHUB_RUN_NUMBER")" >> "$GITHUB_ENV"
+      - name: Build signed app
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
+          export KEYSTORE_FILE="$RUNNER_TEMP/release.p12"
+          gradle --console=plain assembleRelease
+      - name: Check it cannot go online and is signed
+        run: |
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          apk=app/build/outputs/apk/release/app-release.apk
+          "$tools/aapt2" dump permissions "$apk" | tee /tmp/permissions
+          if grep -q 'android.permission.INTERNET' /tmp/permissions; then echo "INTERNET permission found"; exit 1; fi
+          "$tools/apksigner" verify --verbose "$apk"
+          mkdir -p out && cp "$apk" out/our-days.apk && ls -l out
+      - uses: actions/upload-artifact@v4
+        with: { name: apk, path: out, retention-days: 7 }
+
+  emulator:
+    if: github.event_name == 'workflow_dispatch' && inputs.emulator
+    needs: [test, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [walkthrough, editions-a, editions-b]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { path: out, merge-multiple: true }
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg python3-pil
+          python3 scripts/sample_photos.py samples
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: false
+          script: bash scripts/emulator_test.sh ${{ matrix.part }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "screens-${{ matrix.part }}", path: screens, retention-days: 7 }
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: apk, path: out }
+      - run: gh release create "$GITHUB_REF_NAME" out/our-days.apk --repo "$GITHUB_REPOSITORY" --title "Our Days ${GITHUB_REF_NAME#v}" --notes "Open this page on your phone and download our-days.apk."
+        env:
+          GH_TOKEN: ${{ github.token }}

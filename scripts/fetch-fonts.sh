@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Fetches the two open-licensed (OFL) fonts at a pinned revision of google/fonts.
+set -euo pipefail
+base="https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl"
+dir="$(dirname "$0")/../app/src/main/res/font"
+mkdir -p "$dir"
+curl -fsSL "$base/caprasimo/Caprasimo-Regular.ttf" -o "$dir/caprasimo.ttf"
+curl -fsSL "$base/reeniebeanie/ReenieBeanie.ttf" -o "$dir/reenie_beanie.ttf"

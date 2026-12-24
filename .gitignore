@@ -1,0 +1,14 @@
+.gradle/
+build/
+local.properties
+.idea/
+.kotlin/
+# Never commit the signing key or any photos
+signing/
+*.p12
+*.jks
+*.jpg
+*.jpeg
+*.heic
+*.mp4
+*.apk

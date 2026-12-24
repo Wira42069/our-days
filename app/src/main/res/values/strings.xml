@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">Our Days</string>
+    <string name="widget_label">A memory of her</string>
+    <string name="widget_description">A photo from your album that changes through the day</string>
+    <string name="widget_empty">Open Our Days to choose an album</string>
+    <string name="widget_photo">Memory photo</string>
+</resources>
