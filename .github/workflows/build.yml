@@ -26,6 +26,8 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v5
         with: { gradle-version: 9.9.4 }
+      - uses: actions/cache@v4
+        with: { path: app/src/main/res/font, key: "fonts-${{ hashFiles('scripts/fetch-fonts.sh') }}" }
       - run: bash scripts/fetch-fonts.sh
       - run: gradle --console=plain --continue testDebugUnitTest assembleDebug
       - uses: actions/upload-artifact@v4
@@ -40,6 +42,8 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v5
         with: { gradle-version: 9.9.4 }
+      - uses: actions/cache@v4
+        with: { path: app/src/main/res/font, key: "fonts-${{ hashFiles('scripts/fetch-fonts.sh') }}" }
       - run: bash scripts/fetch-fonts.sh
       - name: Set version
         run: echo "VERSION_NAME=$([[ $GITHUB_REF == refs/tags/v* ]] && echo "${GITHUB_REF_NAME#v}" || echo "dev-$GITHUB_RUN_NUMBER")" >> "$GITHUB_ENV"
