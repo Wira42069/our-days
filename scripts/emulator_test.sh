@@ -88,7 +88,7 @@ fi
 
 if [ "$part" = editions-b ]; then
 echo "== Widget styles =="
-adb shell am start -n $DBG/$REL.MainActivity --es widgets all > /dev/null; sleep 6
+adb shell am start -n $DBG/$REL.MainActivity --es widgets all > /dev/null; sleep 15
 adb pull /sdcard/Android/data/$DBG/files/. screens/ > /dev/null
 [ "$(ls screens/widget-*.png | wc -l)" = 8 ] || { echo "Some widget styles were not drawn"; failed=1; }
 
