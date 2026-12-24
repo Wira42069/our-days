@@ -43,8 +43,9 @@ for i, back in enumerate(days):
             im.save(f"{out}/IMG-{at:%Y%m%d}-WA{n:04d}.jpg", quality=88)
         else:
             exif = Image.Exif()
-            exif.get_ifd(0x8769)[0x9003] = f"{at:%Y:%m:%d %H:%M:%S}"
+            exif[0x8769] = {0x9003: f"{at:%Y:%m:%d %H:%M:%S}"}
             im.save(f"{out}/shot_{n:03d}.jpg", quality=88, exif=exif)
+            assert Image.open(f"{out}/shot_{n:03d}.jpg").getexif().get_ifd(0x8769).get(0x9003), "no date in sample"
         n += 1
 for v, back in enumerate([365, 90, 420]):
     at = now - dt.timedelta(days=back) + dt.timedelta(minutes=20)

@@ -24,10 +24,16 @@ for n in re.findall(r"<node [^>]*>", sys.stdin.read()):
   done
   echo "FAILED to find: $1"; shot "missing-${1// /_}"; failed=1; return 1
 }
+adb root > /dev/null; adb wait-for-device; sleep 2
 adb shell mkdir -p /sdcard/Pictures/Her
 adb push samples/. /sdcard/Pictures/Her/ > /dev/null
-adb shell content call --method scan_volume --uri content://media --arg external_primary > /dev/null
-sleep 5
+want=$(ls samples/*.jpg | wc -l)
+for _ in $(seq 20); do
+  adb shell content call --uri content://media --method scan_volume --arg external_primary > /dev/null 2>&1
+  have=$(adb shell content query --uri content://media/external/images/media --projection _id | grep -c Row)
+  [ "$have" -ge "$want" ] && break; sleep 3
+done
+echo "gallery holds $have of $want photos"
 adb logcat -c
 
 if [ "$part" = walkthrough ]; then
@@ -37,7 +43,7 @@ adb shell am start -W -n $REL/.MainActivity
 sleep 4; shot 01-welcome
 tap "Allow photos"; sleep 2; shot 02-permission
 tap "Allow all"; sleep 4; shot 03-albums
-tap "Her"; sleep 1; tap "Start"; sleep 3
+tap "Her" || exit 1; sleep 1; tap "Start"; sleep 3
 tap "Allow"; sleep 5; shot 04-first-edition
 tap "Timeline"; sleep 4; shot 05-timeline
 adb shell input tap 200 1000; sleep 3; shot 06-viewer
@@ -54,12 +60,12 @@ else
 echo "== Each edition, test build =="
 adb install -r -g out/app-debug.apk
 adb shell am start -W -n $DBG/$REL.MainActivity; sleep 4
-tap "Her"; sleep 1; tap "Start"; sleep 6
+tap "Her" || exit 1; sleep 1; tap "Start"; sleep 6
 [ "$part" = editions-a ] && set -- STORY SCRAPBOOK THAT_DAY THEN_NOW || set -- GUESS SCRATCH REEL
 for e in "$@"; do
   adb shell am start -n $DBG/$REL.MainActivity --es edition $e > /dev/null; sleep 6; shot "20-$e"
   case $e in
-    STORY) adb shell input tap 900 1200; sleep 2; shot 21-STORY-next ;;
+    STORY) adb shell input tap 900 1200; sleep 2; shot 21-STORY-next; sleep 4; shot 22-STORY-later ;;
     SCRAPBOOK) adb shell input swipe 280 700 700 1300 500; sleep 1; shot 21-SCRAPBOOK-moved ;;
     THEN_NOW) adb shell input swipe 540 1200 200 1200 400; sleep 1; shot 21-THEN_NOW-dragged ;;
     GUESS) adb shell input tap 280 1930; sleep 2; shot 21-GUESS-answered ;;
@@ -73,8 +79,7 @@ fi
 
 if [ "$part" = editions-b ]; then
 echo "== Notification =="
-adb shell am broadcast -n $DBG/$REL.daily.DailyReceiver -a $REL.RING > /dev/null 2>&1
-adb shell su 0 am broadcast -n $DBG/$REL.daily.DailyReceiver -a $REL.RING; sleep 5
+adb shell am broadcast -n $DBG/$REL.daily.DailyReceiver -a $REL.RING; sleep 5
 adb shell cmd statusbar expand-notifications; sleep 3; shot 30-notification; adb shell cmd statusbar collapse
 fi
 

@@ -17,7 +17,7 @@ import kotlinx.coroutines.SupervisorJob
 
 class OurDays : Application(), SingletonImageLoader.Factory {
     val store by lazy { Store(this) }
-    val gallery by lazy { Gallery(this) }
+    val gallery by lazy { Gallery(this, store) }
     val daily by lazy { Daily(store, gallery) }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 

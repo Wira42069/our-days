@@ -3,14 +3,17 @@ package app.ourdays.memories.data
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.media.ExifInterface
+import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import androidx.core.content.ContextCompat
 import java.time.ZoneId
+import android.content.ContentUris
 
 enum class Access { NONE, SOME, ALL }
 
-class Gallery(private val context: Context) {
+class Gallery(private val context: Context, private val store: Store) {
 
     val permissions: Array<String>
         get() = when {
@@ -56,6 +59,8 @@ class Gallery(private val context: Context) {
         val types = "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (${MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE}, ${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO})"
         val where = if (buckets == null) types else "$types AND ${MediaStore.MediaColumns.BUCKET_ID} IN (${buckets.joinToString(",")})"
         val zone = ZoneId.systemDefault()
+        val known = if (buckets == null) emptyMap() else store.fileDates()
+        val learned = mutableMapOf<String, Long>()
         val found = mutableListOf<Pair<Media, String>>()
         context.contentResolver.query(
             MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL), columns, where, null, null,
@@ -66,11 +71,19 @@ class Gallery(private val context: Context) {
                 val w = row.getInt(7)
                 val h = row.getInt(8)
                 val added = row.getLong(5) * 1000
+                val key = (row.getString(2) ?: "") + name
+                val isVideo = row.getInt(3) == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO
+                val id = row.getLong(0)
+                val insideFile = {
+                    // Opening files is slow, so skip it when only listing albums and remember the answers.
+                    if (buckets == null || isVideo) 0L
+                    else known[key] ?: learned.getOrPut(key) { exifDate(ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id), zone) }
+                }
                 found += Media(
-                    id = row.getLong(0),
-                    key = (row.getString(2) ?: "") + name,
-                    isVideo = row.getInt(3) == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO,
-                    takenAt = Dates.takenAt(name, row.getLong(4), added, row.getLong(6) * 1000, zone),
+                    id = id,
+                    key = key,
+                    isVideo = isVideo,
+                    takenAt = Dates.takenAt(name, row.getLong(4), added, row.getLong(6) * 1000, zone, insideFile),
                     addedAt = added,
                     width = if (sideways) h else w,
                     height = if (sideways) w else h,
@@ -79,8 +92,16 @@ class Gallery(private val context: Context) {
                 ) to (row.getString(12) ?: "Internal storage")
             }
         }
+        if (learned.isNotEmpty()) store.saveFileDates(learned)
         return found.sortedByDescending { it.first.takenAt }
     }
+
+    private fun exifDate(uri: Uri, zone: ZoneId): Long = runCatching {
+        context.contentResolver.openInputStream(uri)?.use {
+            val exif = ExifInterface(it)
+            Dates.fromExif(exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL) ?: exif.getAttribute(ExifInterface.TAG_DATETIME), zone)
+        }
+    }.getOrNull() ?: 0L
 
     fun load(buckets: Set<Long>): List<Media> = scan(buckets).map { it.first }.distinctBy { it.key }
 

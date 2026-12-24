@@ -107,6 +107,15 @@ class PickerTest {
         assertEquals(LocalDate.of(2023, 5, 1), date("20240312.jpg", camera = ms(LocalDateTime.of(2023, 5, 1, 9, 0))))
     }
 
+    @Test fun `dates from inside the file are the last resort before file dates`() {
+        val inside = Dates.fromExif("2024:03:12 18:42:05", zone)
+        assertEquals(ms(LocalDateTime.of(2024, 3, 12, 18, 42, 5)), inside)
+        assertEquals(0L, Dates.fromExif("0000:00:00 00:00:00", zone))
+        assertEquals(0L, Dates.fromExif("    :  :     :  :  ", zone))
+        assertEquals(0L, Dates.fromExif(null, zone))
+        assertEquals(inside, Dates.takenAt("holiday.jpg", 0, ms(today.atStartOfDay()), 0, zone) { inside })
+    }
+
     @Test fun `wording of time gaps`() {
         assertEquals("Yesterday", Dates.ago(today.minusDays(1), today))
         assertEquals("3 weeks ago", Dates.ago(today.minusDays(21), today))

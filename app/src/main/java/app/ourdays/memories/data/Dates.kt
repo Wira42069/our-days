@@ -16,12 +16,15 @@ object Dates {
 
     /**
      * Works out when something was taken. WhatsApp strips the camera date, so its file name wins;
-     * otherwise the camera date, then any date in the name, then the older of the file dates.
+     * otherwise the gallery's camera date, then any date in the name, then the date inside the file,
+     * then the older of the file dates. Android leaves the camera date out when the photo has no time
+     * zone and was copied from another phone, which is why [insideFile] is needed.
      */
-    fun takenAt(name: String, cameraMs: Long, addedMs: Long, modifiedMs: Long, zone: ZoneId): Long {
+    fun takenAt(name: String, cameraMs: Long, addedMs: Long, modifiedMs: Long, zone: ZoneId, insideFile: () -> Long = { 0 }): Long {
         fromWhatsApp(name, zone)?.let { return it }
         if (cameraMs > 0) return cameraMs
         fromName(name, zone)?.let { return it }
+        insideFile().let { if (it > 0) return it }
         return listOf(addedMs, modifiedMs).filter { it > 0 }.minOrNull() ?: 0L
     }
 
@@ -40,10 +43,18 @@ object Dates {
         return epoch.find(name)?.value?.toLong()
     }
 
+    /** Reads the "2024:03:12 18:42:05" form cameras write. */
+    fun fromExif(text: String?, zone: ZoneId): Long {
+        val p = text?.trim()?.split(':', ' ') ?: return 0
+        return if (p.size < 6) 0 else millis(p[0], p[1], p[2], p[3], p[4], p[5].take(2), zone) ?: 0
+    }
+
     private fun millis(y: String, mo: String, d: String, h: String, mi: String, s: String, zone: ZoneId): Long? = try {
         val at = LocalDateTime.of(y.toInt(), mo.toInt(), d.toInt(), h.toInt(), mi.toInt(), s.toInt())
         at.atZone(zone).toInstant().toEpochMilli().takeIf { at.year >= 1990 && !at.toLocalDate().isAfter(LocalDate.now(zone).plusDays(1)) }
     } catch (_: DateTimeException) {
+        null
+    } catch (_: NumberFormatException) {
         null
     }
 

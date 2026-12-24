@@ -72,7 +72,7 @@ class Picker(
             Triple(special.headline, special.note, acrossTime(14))
         } else when (edition) {
             Edition.STORY -> story()
-            Edition.SCRAPBOOK -> Triple("Scrapbook", "Move, turn and pinch the prints. Tap one to open it.", best(pool, 6))
+            Edition.SCRAPBOOK -> Triple("Scrapbook", "Move the prints around. Tap one to open it.", best(pool, 6))
             Edition.THAT_DAY -> thatDay()
             Edition.THEN_NOW -> Triple("Then and now", "Drag the line across.", thenAndNow())
             Edition.GUESS -> Triple("Guess when", "Which month was this?", best(photos, 5).shuffled(random))
@@ -101,6 +101,7 @@ class Picker(
 
     private fun thatDay(): Triple<String, String, List<Media>> {
         val outing = outings().maxBy { o -> o.sumOf(::score) / o.size + random.nextDouble() * 0.5 }
+            .sortedByDescending(::score).take(40).sortedBy { it.takenAt }
         val first = date(outing.first())
         val clips = outing.count { it.isVideo }
         val stills = outing.size - clips
@@ -108,7 +109,7 @@ class Picker(
             Dates.count(stills, "photo").takeIf { stills > 0 },
             Dates.count(clips, "video").takeIf { clips > 0 },
         ).joinToString(" and ")
-        return Triple(Dates.long(first), "A ${Dates.weekday(first)}, in $note.", outing.sortedByDescending(::score).take(30).sortedBy { it.takenAt })
+        return Triple(Dates.long(first), "A ${Dates.weekday(first)}, in $note.", outing)
     }
 
     /** Runs of at least three pictures with no gap longer than eight hours. */

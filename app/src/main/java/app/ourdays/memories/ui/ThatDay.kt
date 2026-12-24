@@ -34,7 +34,7 @@ private fun strips(items: List<Media>): List<Strip> {
         lastTime = m.takenAt
         val next = items.getOrNull(i + 1)
         val pair = m.aspect < 1f && next != null && next.aspect < 1f && next.takenAt - m.takenAt < 45 * 60_000L
-        out += Strip(if (pair) listOf(m, next!!) else listOf(m), time)
+        out += Strip(if (pair) listOf(m, next) else listOf(m), time)
         i += if (pair) 2 else 1
     }
     return out

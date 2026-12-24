@@ -12,9 +12,10 @@ import java.time.LocalDate
 class Store(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val db = object : SQLiteOpenHelper(context, "marks.db", null, 1) {
-        override fun onCreate(db: SQLiteDatabase) = db.execSQL(
-            "CREATE TABLE mark(key TEXT PRIMARY KEY, favourite INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0, seen_on INTEGER)",
-        )
+        override fun onCreate(db: SQLiteDatabase) {
+            db.execSQL("CREATE TABLE mark(key TEXT PRIMARY KEY, favourite INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0, seen_on INTEGER)")
+            db.execSQL("CREATE TABLE file_date(key TEXT PRIMARY KEY, taken INTEGER NOT NULL)")
+        }
 
         override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) = Unit
     }
@@ -30,11 +31,26 @@ class Store(context: Context) {
         }
     }
 
-    fun markSeen(keys: List<String>, day: Long) {
+    fun markSeen(keys: List<String>, day: Long) = transaction { keys.forEach { put("seen_on", it, day) } }
+
+    /** Dates read from inside photos, with 0 for those that have none. */
+    fun fileDates(): Map<String, Long> = buildMap {
+        db.readableDatabase.rawQuery("SELECT key, taken FROM file_date", null).use {
+            while (it.moveToNext()) put(it.getString(0), it.getLong(1))
+        }
+    }
+
+    fun saveFileDates(dates: Map<String, Long>) = transaction {
+        dates.forEach { (key, taken) ->
+            db.writableDatabase.execSQL("INSERT OR REPLACE INTO file_date(key, taken) VALUES(?, ?)", arrayOf<Any>(key, taken))
+        }
+    }
+
+    private fun transaction(work: () -> Unit) {
         val w = db.writableDatabase
         w.beginTransaction()
         try {
-            keys.forEach { put("seen_on", it, day) }
+            work()
             w.setTransactionSuccessful()
         } finally {
             w.endTransaction()

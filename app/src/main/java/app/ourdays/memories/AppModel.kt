@@ -84,6 +84,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 show(withContext(Dispatchers.IO) { our.daily.issue(pool) })
             }
             ready = true
+            if (albums != null) loadAlbums()
             wantedKey?.let { open(it) }
         }
     }
