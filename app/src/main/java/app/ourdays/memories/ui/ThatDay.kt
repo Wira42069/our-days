@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.ourdays.memories.data.Issue
 import app.ourdays.memories.data.Media
+import java.time.LocalTime
 import java.util.Locale
 
 private class Strip(val items: List<Media>, val time: String?)
@@ -29,8 +30,9 @@ private fun strips(items: List<Media>): List<Strip> {
     var lastTime = 0L
     while (i < items.size) {
         val m = items[i]
-        val time = m.dateTime().let { String.format(Locale.ROOT, "%d:%02d", it.hour, it.minute) }
-            .takeIf { m.takenAt - lastTime > 45 * 60_000L }
+        // Exactly noon means only the date was known, as with WhatsApp pictures.
+        val time = m.dateTime().takeIf { it.toLocalTime() != LocalTime.NOON && m.takenAt - lastTime > 45 * 60_000L }
+            ?.let { String.format(Locale.ROOT, "%d:%02d", it.hour, it.minute) }
         lastTime = m.takenAt
         val next = items.getOrNull(i + 1)
         val pair = m.aspect < 1f && next != null && next.aspect < 1f && next.takenAt - m.takenAt < 45 * 60_000L

@@ -14,12 +14,19 @@ tap() {
     at=$(dump | python3 -c '
 import re,sys
 want=sys.argv[1]
-for n in re.findall(r"<node [^>]*>", sys.stdin.read()):
+page=sys.stdin.read()
+# The emulator launcher sometimes freezes and covers the app. Our own app freezing must still fail.
+if "isn&apos;t responding" in page and "Our Days isn" not in page: want="Wait"
+for n in re.findall(r"<node [^>]*>", page):
     t=re.search(r" text=\"([^\"]*)\"",n); c=re.search(r"content-desc=\"([^\"]*)\"",n)
     if want in ((t and t[1]),(c and c[1])):
-        a,b,x,y=map(int,re.search(r"bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]",n).groups()); print((a+x)//2,(b+y)//2); break
+        a,b,x,y=map(int,re.search(r"bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]",n).groups()); print((a+x)//2,(b+y)//2,"blocked" if want!=sys.argv[1] else "ok"); break
 ' "$1")
-    if [ -n "$at" ]; then adb shell input tap $at; echo "tapped $1"; return 0; fi
+    if [ -n "$at" ]; then
+      adb shell input tap ${at% *}
+      [ "${at##* }" = blocked ] && { echo "closed a launcher warning"; sleep 1; continue; }
+      echo "tapped $1"; return 0
+    fi
     sleep 2
   done
   echo "FAILED to find: $1"; shot "missing-${1// /_}"; failed=1; return 1
