@@ -29,8 +29,13 @@ class WidgetArt(private val context: Context) {
     fun draw(photos: List<Media>, index: Int, width: Int, height: Int, today: LocalDate): Bitmap? {
         val wanted = Style.entries[(today.toEpochDay() % Style.entries.size).toInt()]
         val shape = width.toFloat() / height
-        val style = if (wanted == Style.STRIP && (photos.size < 3 || shape in 0.65f..1.6f)) Style.FULL else wanted
         val main = photos[index % photos.size]
+        val style = when {
+            wanted == Style.STRIP && (photos.size < 3 || shape in 0.65f..1.6f) -> Style.FULL
+            // An upright photo in a wide widget would lose its faces, so show three side by side.
+            (wanted == Style.FULL || wanted == Style.CARD) && shape > 1.6f && main.aspect < 1f && photos.size >= 3 -> Style.STRIP
+            else -> wanted
+        }
         val out = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         val w = width.toFloat()
