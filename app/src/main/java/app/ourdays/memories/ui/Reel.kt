@@ -40,13 +40,15 @@ import app.ourdays.memories.data.Media
 fun ReelEdition(issue: Issue, active: Boolean, insets: PaddingValues) {
     // Counts up forever so that replaying restarts the timer even with a single item.
     var beat by remember(issue.id) { mutableIntStateOf(0) }
+    var loaded by remember(issue.id) { mutableIntStateOf(-1) }
     var paused by remember(issue.id) { mutableStateOf(false) }
     var ended by remember(issue.id) { mutableStateOf(false) }
     val items = issue.items
     fun item(b: Int): Media = items[b % items.size]
     fun length(m: Media) = if (m.isVideo) m.durationMs.coerceIn(1_800, 6_000) else 2_300L
     val running = active && !paused && !ended
-    rememberTimer(issue.id to beat, length(item(beat)), running) {
+    LoadAhead(items, beat % items.size)
+    rememberTimer(issue.id to beat, length(item(beat)), running && loaded == beat) {
         if ((beat + 1) % items.size == 0) ended = true else beat++
     }
 
@@ -67,7 +69,7 @@ fun ReelEdition(issue: Issue, active: Boolean, insets: PaddingValues) {
                 }
             },
             label = "reel",
-        ) { b -> Stage(item(b), running && b == beat, length(item(b)), b % 2 == 0) }
+        ) { b -> Stage(item(b), running && b == beat, length(item(b)), b % 2 == 0) { loaded = b } }
 
         Column(Modifier.fillMaxWidth().background(TopShade).padding(top = insets.calculateTopPadding()).padding(20.dp, 16.dp, 20.dp, 48.dp)) {
             Text(issue.headline, color = Color.White, style = MaterialTheme.typography.displaySmall)

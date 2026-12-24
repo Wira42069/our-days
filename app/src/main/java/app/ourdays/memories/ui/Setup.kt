@@ -1,9 +1,7 @@
 package app.ourdays.memories.ui
 
-import android.Manifest
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -77,10 +75,6 @@ fun Albums(model: AppModel, first: Boolean, onDone: () -> Unit) {
     BackHandler(!first, onDone)
     var picked by remember { mutableStateOf(model.chosen) }
     val dye = LocalDye.current
-    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        model.store.notify = ok
-        model.remindersChanged()
-    }
     LaunchedEffect(model.access) { model.loadAlbums() }
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         TopRow(if (first) "Which albums is she in?" else "Albums", if (first) null else onDone)
@@ -110,10 +104,6 @@ fun Albums(model: AppModel, first: Boolean, onDone: () -> Unit) {
             }
         }
         MainButton(if (first) "Start" else "Save", Modifier.fillMaxWidth().padding(16.dp), picked.isNotEmpty()) {
-            if (first) {
-                if (Build.VERSION.SDK_INT >= 33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-                else { model.store.notify = true; model.remindersChanged() }
-            }
             if (picked != model.chosen) model.choose(picked)
             onDone()
         }

@@ -1,6 +1,10 @@
 package app.ourdays.memories.ui
 
+import android.Manifest
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -10,6 +14,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +41,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.ourdays.memories.AppModel
@@ -52,11 +58,23 @@ fun App(model: AppModel) {
     var target by remember { mutableStateOf(PlainDye) }
     rememberDye(model.issue?.items?.firstOrNull())?.let { d -> LaunchedEffect(d) { target = d } }
 
+    // Asked from here because the album screen is gone by the time the answer arrives.
+    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        model.store.notify = ok
+        model.remindersChanged()
+    }
     DayTheme(target) {
         Surface(Modifier.fillMaxSize(), color = LocalDye.current.ground) {
             when {
                 model.access == Access.NONE -> Welcome(model)
-                model.chosen.isEmpty() -> Albums(model, first = true) {}
+                model.chosen.isEmpty() -> Albums(model, first = true) {
+                    if (Build.VERSION.SDK_INT >= 33) {
+                        notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        model.store.notify = true
+                        model.remindersChanged()
+                    }
+                }
                 else -> Main(model)
             }
         }
@@ -89,7 +107,8 @@ private fun Main(model: AppModel) {
             }
         }
         if (model.ready) Row(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = safe.calculateBottomPadding()).height(bar).padding(horizontal = 12.dp),
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .background(if (timeline) LocalDye.current.ground else Color.Transparent).padding(bottom = safe.calculateBottomPadding()).height(bar).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Tab("Today", !timeline) { timeline = false }

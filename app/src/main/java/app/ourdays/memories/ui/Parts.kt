@@ -1,5 +1,6 @@
 package app.ourdays.memories.ui
 
+import android.content.Context
 import android.net.Uri
 import android.view.LayoutInflater
 import androidx.annotation.DrawableRes
@@ -18,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
@@ -48,8 +50,10 @@ import app.ourdays.memories.R
 import app.ourdays.memories.daily.Stamp
 import app.ourdays.memories.data.Dates
 import app.ourdays.memories.data.Media
+import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import coil3.size.Scale
 
 /** Cropping favours the upper part of a picture, where faces usually are. */
 val UpperCentre = BiasAlignment(0f, -0.35f)
@@ -66,12 +70,30 @@ fun Photo(
     scale: ContentScale = ContentScale.Crop,
     alignment: Alignment = UpperCentre,
     detail: Int? = null,
+    onReady: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
-    val request = remember(media.uri, detail) {
-        ImageRequest.Builder(context).data(media.uri).apply { if (detail != null) size(detail) }.build()
+    val request = remember(media.uri, detail) { request(context, media, detail) }
+    AsyncImage(
+        request, describe(media), modifier, contentScale = scale, alignment = alignment,
+        onSuccess = { onReady?.invoke() }, onError = { onReady?.invoke() },
+    )
+}
+
+private fun request(context: Context, media: Media, detail: Int?) = ImageRequest.Builder(context).data(media.uri)
+    .apply { if (detail != null) size(detail).scale(Scale.FIT) }.build()
+
+/** Longest side, in pixels, of pictures shown across the whole screen. */
+const val FULL = 2400
+
+/** Gets the next few pictures into memory so that they appear without a pause. */
+@Composable
+fun LoadAhead(items: List<Media>, index: Int) {
+    val context = LocalContext.current
+    LaunchedEffect(items, index) {
+        val loader = SingletonImageLoader.get(context)
+        for (i in index + 1..index + 2) items.getOrNull(i)?.let { loader.enqueue(request(context, it, FULL)) }
     }
-    AsyncImage(request, describe(media), modifier, contentScale = scale, alignment = alignment)
 }
 
 @Composable

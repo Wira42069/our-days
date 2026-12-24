@@ -27,6 +27,7 @@ for n in re.findall(r"<node [^>]*>", sys.stdin.read()):
 adb root > /dev/null; adb wait-for-device; sleep 2
 adb shell mkdir -p /sdcard/Pictures/Her
 adb push samples/. /sdcard/Pictures/Her/ > /dev/null
+adb shell settings put global hide_error_dialogs 1  # The emulator launcher sometimes stalls.
 want=$(ls samples/*.jpg | wc -l)
 for _ in $(seq 20); do
   adb shell content call --uri content://media --method scan_volume --arg external_primary > /dev/null 2>&1
@@ -78,9 +79,17 @@ done
 fi
 
 if [ "$part" = editions-b ]; then
+echo "== Widget styles =="
+adb shell am start -n $DBG/$REL.MainActivity --es widgets all > /dev/null; sleep 6
+adb pull /sdcard/Android/data/$DBG/files/. screens/ > /dev/null
+[ "$(ls screens/widget-*.png | wc -l)" = 8 ] || { echo "Some widget styles were not drawn"; failed=1; }
+
 echo "== Notification =="
+adb shell input keyevent HOME; sleep 2
 adb shell am broadcast -n $DBG/$REL.daily.DailyReceiver -a $REL.RING; sleep 5
-adb shell cmd statusbar expand-notifications; sleep 3; shot 30-notification; adb shell cmd statusbar collapse
+adb shell cmd statusbar expand-notifications; sleep 3; shot 30-notification
+adb shell dumpsys notification --noredact | grep -q "pkg=$DBG" || { echo "No notification was posted"; failed=1; }
+ adb shell cmd statusbar collapse
 fi
 
 adb logcat -d > screens/log.txt

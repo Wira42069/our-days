@@ -67,15 +67,15 @@ fun rememberTimer(key: Any, lengthMs: Long, running: Boolean, onEnd: () -> Unit)
 
 /** A picture filling the screen when it is upright, or shown whole when it is wide, so nobody is cropped out. */
 @Composable
-fun Stage(media: Media, playing: Boolean, lengthMs: Long, inward: Boolean, modifier: Modifier = Modifier) {
+fun Stage(media: Media, playing: Boolean, lengthMs: Long, inward: Boolean, onReady: () -> Unit) {
     val zoom = remember { Animatable(if (inward) 1f else 1.12f) }
     LaunchedEffect(Unit) { zoom.animateTo(if (inward) 1.12f else 1f, tween(lengthMs.toInt() + 900, easing = LinearEasing)) }
     val upright = media.aspect < 0.85f
     val ground = rememberDye(media)?.ground ?: LocalDye.current.ground
-    Box(modifier.fillMaxSize().background(ground), Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(ground), Alignment.Center) {
         val fill = Modifier.fillMaxSize()
         if (media.isVideo) {
-            Photo(media, fill, if (upright) ContentScale.Crop else ContentScale.Fit, Alignment.Center)
+            Photo(media, fill, if (upright) ContentScale.Crop else ContentScale.Fit, Alignment.Center, FULL, onReady)
             VideoBox(media.uri, playing, fill, crop = upright)
         } else {
             Photo(
@@ -83,6 +83,8 @@ fun Stage(media: Media, playing: Boolean, lengthMs: Long, inward: Boolean, modif
                 fill.graphicsLayer { scaleX = zoom.value; scaleY = zoom.value },
                 if (upright) ContentScale.Crop else ContentScale.Fit,
                 if (upright) UpperCentre else Alignment.Center,
+                FULL,
+                onReady,
             )
         }
     }
@@ -95,15 +97,17 @@ val BottomShade = Brush.verticalGradient(listOf(Color.Transparent, Color.Black.c
 fun StoryEdition(issue: Issue, active: Boolean, insets: PaddingValues, favourites: Set<String>, onFavourite: (Media) -> Unit) {
     var at by rememberSaveable(issue.id) { mutableIntStateOf(0) }
     val index = at.coerceIn(issue.items.indices)
+    var loaded by remember(issue.id) { mutableIntStateOf(-1) }
     var held by remember { mutableStateOf(false) }
     val item = issue.items[index]
     fun length(m: Media) = if (m.isVideo) m.durationMs.coerceIn(2_500, 12_000) else 5_000L
     val step = { by: Int -> at = (index + by).coerceIn(issue.items.indices) }
-    val progress = rememberTimer(issue.id to index, length(item), active && !held) { step(1) }
+    val progress = rememberTimer(issue.id to index, length(item), active && !held && loaded == index) { step(1) }
+    LoadAhead(issue.items, index)
 
     Box(Modifier.fillMaxSize()) {
         Crossfade(index, animationSpec = tween(500), label = "story") { i ->
-            issue.items.getOrNull(i)?.let { Stage(it, active && !held && i == index, length(it), i % 2 == 0) }
+            issue.items.getOrNull(i)?.let { Stage(it, active && !held && i == index, length(it), i % 2 == 0) { loaded = i } }
         }
         Box(
             Modifier.fillMaxSize()
