@@ -1,7 +1,11 @@
 package app.ourdays.memories
 
+import app.ourdays.memories.data.ColorMood
 import app.ourdays.memories.data.Dates
 import app.ourdays.memories.data.Edition
+import app.ourdays.memories.data.FeedEntry
+import app.ourdays.memories.data.FeedFilter
+import app.ourdays.memories.data.HueInfo
 import app.ourdays.memories.data.Media
 import app.ourdays.memories.data.Picker
 import org.junit.Assert.assertEquals
@@ -29,8 +33,30 @@ class PickerTest {
         (0 until 4).map { i -> media(d * 4 + i, day.atTime(15, i * 10), video = i == 3) }
     }
 
-    private fun picker(seed: Int, seen: Map<String, Long> = emptyMap(), from: List<Media> = pool, day: LocalDate = today) =
-        Picker(day, from, seen, emptySet(), Random(seed), zone)
+    /** Deterministic palette readings spanning all colour moods. */
+    private val sampleHues: Map<String, HueInfo> = pool.mapIndexed { idx, m ->
+        val info = when (idx % 6) {
+            0 -> HueInfo(340f, 0.52f, 0.50f)
+            1 -> HueInfo(35f, 0.55f, 0.55f)
+            2 -> HueInfo(130f, 0.40f, 0.48f)
+            3 -> HueInfo(195f, 0.48f, 0.50f)
+            4 -> HueInfo(255f, 0.46f, 0.45f)
+            else -> HueInfo(20f, 0.05f, 0.72f)
+        }
+        m.key to info
+    }.toMap()
+
+    private val sampleNotes: Map<String, String> = pool.take(6).associate { it.key to "Loved this moment ${it.id}" }
+
+    private fun picker(
+        seed: Int,
+        seen: Map<String, Long> = emptyMap(),
+        from: List<Media> = pool,
+        day: LocalDate = today,
+        favourites: Set<String> = emptySet(),
+        notes: Map<String, String> = sampleNotes,
+        hues: Map<String, HueInfo> = sampleHues,
+    ) = Picker(day, from, seen, favourites, Random(seed), zone, notes, hues)
 
     @Test fun `every edition has something to show`() {
         assertEquals(Edition.entries.toList(), picker(1).feasible())
@@ -41,10 +67,10 @@ class PickerTest {
         } }
     }
 
-    @Test fun `never the same edition twice running and all seven come up`() {
+    @Test fun `never the same edition twice running and all fifteen come up`() {
         var recent = emptyList<Edition>()
         val used = mutableSetOf<Edition>()
-        repeat(200) { seed ->
+        repeat(400) { seed ->
             val next = picker(seed).chooseEdition(recent)
             assertNotEquals(recent.firstOrNull(), next)
             recent = listOf(next) + recent
@@ -61,13 +87,13 @@ class PickerTest {
 
     @Test fun `one photo is enough`() {
         val one = listOf(media(1, today.minusDays(3).atTime(9, 0)))
-        val p = picker(1, from = one)
+        val p = picker(1, from = one, hues = emptyMap(), notes = emptyMap())
         repeat(20) { assertEquals(1, p.issue(p.chooseEdition(emptyList()), 0).items.size) }
     }
 
     @Test fun `one video is enough`() {
         val one = listOf(media(1, today.minusDays(3).atTime(9, 0), video = true))
-        assertEquals(listOf(Edition.STORY), picker(1, from = one).feasible())
+        assertEquals(listOf(Edition.STORY), picker(1, from = one, hues = emptyMap(), notes = emptyMap()).feasible())
     }
 
     @Test fun `then and now pairs run old to new and are far apart`() = repeat(40) { seed ->
@@ -76,15 +102,64 @@ class PickerTest {
         items.chunked(2).forEach { (a, b) -> assertTrue(b.takenAt - a.takenAt >= 59 * 86_400_000L) }
     }
 
+    @Test fun `new editions respect their item counts and properties`() {
+        val p = picker(7)
+        assertEquals(3, p.issue(Edition.DARKROOM, 0).items.size)
+        assertEquals(5, p.issue(Edition.POSTCARD, 0).items.size)
+        assertTrue(p.issue(Edition.COLOR_MATCH, 0).items.size >= 3)
+        assertEquals(8, p.issue(Edition.BRACKET, 0).items.size)
+        assertEquals(4, p.issue(Edition.BOOTH, 0).items.size)
+        assertEquals(16, p.issue(Edition.CONSTELLATION, 0).items.size)
+        assertTrue(p.issue(Edition.TIME_MACHINE, 0).items.size >= 6)
+        assertEquals(3, p.issue(Edition.SPOTLIGHT, 0).items.size)
+    }
+
+    @Test fun `feed builds endless vertical stream with surprise interludes`() {
+        val favs = pool.take(10).map { it.key }.toSet()
+        val p = picker(11, favourites = favs)
+        val forYou = p.feedEntries(FeedFilter.FOR_YOU, batch = 0, count = 25)
+        assertTrue(forYou.filterIsInstance<FeedEntry.Memory>().size == 25)
+        val interludes = forYou.filter { it !is FeedEntry.Memory }
+        assertTrue("Expected interludes in FOR_YOU feed", interludes.size >= 3)
+
+        val loved = p.feedEntries(FeedFilter.LOVED, batch = 0, count = 20)
+        assertTrue(loved.all { it is FeedEntry.Memory && it.media.key in favs })
+
+        val clips = p.feedEntries(FeedFilter.CLIPS, batch = 0, count = 20)
+        assertTrue(clips.isNotEmpty() && clips.all { it is FeedEntry.Memory && it.media.isVideo })
+
+        val noted = p.feedEntries(FeedFilter.NOTED, batch = 0, count = 20)
+        assertTrue(noted.isNotEmpty() && noted.all { it is FeedEntry.Memory && it.media.key in sampleNotes })
+    }
+
+    @Test fun `outingFor clusters photos from the same afternoon`() {
+        val outing = picker(1).outingFor(pool[1])
+        assertEquals(4, outing.size)
+        assertEquals(pool.take(4).map { it.key }, outing.map { it.key })
+    }
+
+    @Test fun `color mood classification covers all six moods`() {
+        assertEquals(ColorMood.ROSE, ColorMood.classify(HueInfo(345f, 0.5f, 0.5f)))
+        assertEquals(ColorMood.AMBER, ColorMood.classify(HueInfo(40f, 0.5f, 0.5f)))
+        assertEquals(ColorMood.MOSS, ColorMood.classify(HueInfo(135f, 0.4f, 0.5f)))
+        assertEquals(ColorMood.OCEAN, ColorMood.classify(HueInfo(200f, 0.5f, 0.5f)))
+        assertEquals(ColorMood.INDIGO, ColorMood.classify(HueInfo(260f, 0.5f, 0.5f)))
+        assertEquals(ColorMood.PEARL, ColorMood.classify(HueInfo(120f, 0.06f, 0.7f)))
+    }
+
     @Test fun `story finds this week in an earlier year`() {
         assertEquals("2 years ago this week", picker(1, from = pool.filter { it.date(zone).year == 2024 }, day = LocalDate.of(2026, 12, 21)).issue(Edition.STORY, 0).headline)
     }
 
-    @Test fun `special days`() {
+    @Test fun `special days and milestones`() {
         assertEquals("Happy birthday, Ana", Picker.special(today, "Ana", LocalDate.of(2001, 12, 24), null)?.headline)
         assertEquals("2 years together", Picker.special(today, "", null, LocalDate.of(2024, 12, 24))?.headline)
+        assertEquals("100 days together", Picker.special(today, "", null, today.minusDays(100))?.headline)
+        assertEquals("1,000 days together", Picker.special(today, "", null, today.minusDays(1000))?.headline)
+        assertEquals("3 months together", Picker.special(today, "", null, today.minusMonths(3))?.headline)
         assertNull(Picker.special(today, "", null, today))
         assertTrue(Dates.isAnniversary(LocalDate.of(2024, 2, 29), LocalDate.of(2025, 2, 28)))
+        assertEquals(101L, Dates.daysTogether(today.minusDays(100), today))
     }
 
     @Test fun `month options hold the answer once`() {
@@ -116,11 +191,14 @@ class PickerTest {
         assertEquals(inside, Dates.takenAt("holiday.jpg", 0, ms(today.atStartOfDay()), 0, zone) { inside })
     }
 
-    @Test fun `wording of time gaps`() {
+    @Test fun `wording of time gaps and time of day`() {
         assertEquals("Yesterday", Dates.ago(today.minusDays(1), today))
         assertEquals("3 weeks ago", Dates.ago(today.minusDays(21), today))
         assertEquals("1 year and 4 months ago", Dates.ago(today.minusMonths(16), today))
         assertEquals("1 year ago", Dates.ago(today.minusYears(1), today))
         assertEquals("12 3 '24", Dates.stamp(LocalDate.of(2024, 3, 12)))
+        assertNull(Dates.timeOfDayLabel(LocalDateTime.of(2025, 5, 1, 12, 0, 0)))
+        assertEquals("Golden hour", Dates.timeOfDayLabel(LocalDateTime.of(2025, 5, 1, 17, 30, 0)))
+        assertEquals("Late night", Dates.timeOfDayLabel(LocalDateTime.of(2025, 5, 1, 23, 15, 0)))
     }
 }

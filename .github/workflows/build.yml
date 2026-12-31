@@ -74,7 +74,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [walkthrough, editions-a, editions-b]
+        part: [walkthrough, editions-a, editions-b, editions-c, editions-d]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4

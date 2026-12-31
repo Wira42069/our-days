@@ -88,8 +88,48 @@ object Dates {
     fun stamp(date: LocalDate): String = "${date.dayOfMonth} ${date.monthValue} '%02d".format(Locale.ROOT, date.year % 100)
 
     fun long(date: LocalDate): String = date.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH))
+    fun shortDate(date: LocalDate): String = date.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH))
     fun month(date: LocalDate): String = date.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH))
     fun weekday(date: LocalDate): String = date.format(DateTimeFormatter.ofPattern("EEEE", Locale.ENGLISH))
+
+    /** Poetic time of day. Exactly noon is skipped because WhatsApp date-only photos default to 12:00. */
+    fun timeOfDayLabel(dt: LocalDateTime): String? {
+        if (dt.hour == 12 && dt.minute == 0 && dt.second == 0) return null
+        return when (dt.hour) {
+            in 5..7 -> "Early morning"
+            in 8..11 -> "Morning"
+            in 12..15 -> "Afternoon"
+            in 16..18 -> "Golden hour"
+            in 19..21 -> "Evening"
+            else -> "Late night"
+        }
+    }
+
+    /** Inclusive day count since [from] (day 1 on [from] itself), or 0 if [today] is before [from]. */
+    fun daysTogether(from: LocalDate, today: LocalDate): Long {
+        val diff = ChronoUnit.DAYS.between(from, today)
+        return if (diff < 0) 0L else diff + 1L
+    }
+
+    /** Returns the milestone day count (100, 200, 300, 500, 1000, 1500...) if [today] hits one. */
+    fun milestoneDays(together: LocalDate, today: LocalDate): Long? {
+        val days = ChronoUnit.DAYS.between(together, today)
+        if (days <= 0) return null
+        return when {
+            days in setOf(100L, 200L, 300L, 500L) -> days
+            days >= 1000L && days % 500L == 0L -> days
+            else -> null
+        }
+    }
+
+    /** Returns 1..11 when [today] is a first-year monthly anniversary of [together]. */
+    fun monthlyAnniversary(together: LocalDate, today: LocalDate): Int? {
+        if (!today.isAfter(together)) return null
+        for (m in 1..11) {
+            if (together.plusMonths(m.toLong()) == today) return m
+        }
+        return null
+    }
 
     /** True when [today] is the yearly return of [date], counting 29 February as 28 in short years. */
     fun isAnniversary(date: LocalDate, today: LocalDate): Boolean =

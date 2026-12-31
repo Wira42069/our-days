@@ -5,7 +5,7 @@ mkdir -p screens
 REL=app.ourdays.memories
 DBG=$REL.debug
 failed=0
-part=${1:?walkthrough, editions-a or editions-b}
+part=${1:?walkthrough, editions-a, editions-b, editions-c or editions-d}
 shot() { adb exec-out screencap -p > "screens/$1.png"; echo "shot $1"; }
 dump() { adb exec-out uiautomator dump /dev/tty 2>/dev/null; }
 # tap "text": presses the first thing whose text or description matches.
@@ -54,6 +54,8 @@ tap "Allow photos"; sleep 2; shot 02-permission
 tap "Allow all"; sleep 4; shot 03-albums
 tap "Her" || exit 1; sleep 1; tap "Start"; sleep 3
 tap "Allow"; sleep 5; shot 04-first-edition
+tap "Feed"; sleep 4; shot 04b-feed
+adb shell input swipe 540 1800 540 400 260; sleep 2; shot 04c-feed-scrolled
 tap "Timeline"; sleep 4; shot 05-timeline
 adb shell input tap 200 1000; sleep 3; shot 06-viewer
 tap "Add to favourites"; sleep 1
@@ -61,7 +63,8 @@ tap "Hide"; sleep 2; shot 07-after-hide
 tap "Back"; sleep 1
 tap "Settings"; sleep 2; shot 08-settings
 tap "Hidden"; sleep 2; shot 09-hidden; tap "Back"; sleep 2
-adb shell input swipe 500 1800 500 500 300; sleep 1; shot 10-settings-end
+adb shell input swipe 500 1800 500 400 300; sleep 1
+adb shell input swipe 500 1800 500 400 300; sleep 1; shot 10-settings-end
 tap "Add to home screen"; sleep 3; shot 11-pin
 tap "Add to home screen" || tap "Add automatically"; sleep 3
 adb shell input keyevent HOME; sleep 5; shot 12-home
@@ -69,8 +72,13 @@ else
 echo "== Each edition, test build =="
 adb install -r -g out/app-debug.apk
 adb shell am start -W -n $DBG/$REL.MainActivity; sleep 4
-tap "Her" || exit 1; sleep 1; tap "Start"; sleep 6
-[ "$part" = editions-a ] && set -- STORY SCRAPBOOK THAT_DAY THEN_NOW || set -- GUESS SCRATCH REEL
+tap "Her" || exit 1; sleep 1; tap "Start"; sleep 8
+case "$part" in
+  editions-a) set -- STORY SCRAPBOOK THAT_DAY THEN_NOW ;;
+  editions-b) set -- GUESS SCRATCH REEL ;;
+  editions-c) set -- DARKROOM POSTCARD COLOR_MATCH BRACKET ;;
+  editions-d) set -- BOOTH CONSTELLATION TIME_MACHINE SPOTLIGHT ;;
+esac
 for e in "$@"; do
   adb shell am start -n $DBG/$REL.MainActivity --es edition $e > /dev/null; sleep 6; shot "20-$e"
   case $e in
@@ -82,6 +90,12 @@ for e in "$@"; do
       for y in 600 720; do adb shell input swipe 120 $y 960 $y 300; done; shot 21-SCRATCH-part
       for y in 850 980 1110 1240 1370 1500 1630; do adb shell input swipe 120 $y 960 $y 300; done; sleep 2; shot 22-SCRATCH-open ;;
     REEL) sleep 4; shot 21-REEL-later ;;
+    DARKROOM) tap "Reveal"; sleep 2; shot 21-DARKROOM-developed ;;
+    POSTCARD) tap "Flip postcard"; sleep 2; shot 21-POSTCARD-back ;;
+    BRACKET) adb shell input tap 540 850; sleep 1; shot 21-BRACKET-picked ;;
+    CONSTELLATION) tap "Trace story"; sleep 2; shot 21-CONSTELLATION-comet ;;
+    TIME_MACHINE) tap "Spin"; sleep 2; shot 21-TIME_MACHINE-spun ;;
+    SPOTLIGHT) tap "Illuminate"; sleep 2; shot 21-SPOTLIGHT-lit ;;
   esac
 done
 fi
@@ -90,14 +104,14 @@ if [ "$part" = editions-b ]; then
 echo "== Widget styles =="
 adb shell am start -n $DBG/$REL.MainActivity --es widgets all > /dev/null; sleep 15
 adb pull /sdcard/Android/data/$DBG/files/. screens/ > /dev/null
-[ "$(ls screens/widget-*.png | wc -l)" = 8 ] || { echo "Some widget styles were not drawn"; failed=1; }
+[ "$(ls screens/widget-*.png | wc -l)" = 12 ] || { echo "Some widget styles were not drawn"; failed=1; }
 
 echo "== Notification =="
 adb shell input keyevent HOME; sleep 2
 adb shell am broadcast -n $DBG/$REL.daily.DailyReceiver -a $REL.RING; sleep 5
 adb shell cmd statusbar expand-notifications; sleep 3; shot 30-notification
 adb shell dumpsys notification --noredact | grep -q "pkg=$DBG" || { echo "No notification was posted"; failed=1; }
- adb shell cmd statusbar collapse
+adb shell cmd statusbar collapse
 fi
 
 adb logcat -d > screens/log.txt

@@ -7,25 +7,41 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.ContentScale
@@ -36,6 +52,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.media3.common.AudioAttributes
@@ -47,6 +64,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import app.ourdays.memories.R
+import app.ourdays.memories.daily.KeepsakeArt
 import app.ourdays.memories.daily.Stamp
 import app.ourdays.memories.data.Dates
 import app.ourdays.memories.data.Media
@@ -54,6 +72,7 @@ import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.size.Scale
+import kotlinx.coroutines.launch
 
 /** Cropping favours the upper part of a picture, where faces usually are. */
 val UpperCentre = BiasAlignment(0f, -0.35f)
@@ -70,12 +89,14 @@ fun Photo(
     scale: ContentScale = ContentScale.Crop,
     alignment: Alignment = UpperCentre,
     detail: Int? = null,
+    colorFilter: ColorFilter? = null,
     onReady: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val request = remember(media.uri, detail) { request(context, media, detail) }
     AsyncImage(
         request, describe(media), modifier, contentScale = scale, alignment = alignment,
+        colorFilter = colorFilter,
         onSuccess = { onReady?.invoke() }, onError = { onReady?.invoke() },
     )
 }
@@ -123,6 +144,11 @@ fun VideoBox(
             setMediaItem(MediaItem.fromUri(uri))
             prepare()
         }
+    }
+    LaunchedEffect(player, sound) {
+        val audio = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build()
+        player.setAudioAttributes(audio, sound)
+        player.volume = if (sound) 1f else 0f
     }
     DisposableEffect(player) { onDispose { player.release() } }
     LifecycleStartEffect(player, playing) {
@@ -184,8 +210,93 @@ fun Tab(text: String, on: Boolean, onClick: () -> Unit) {
     Text(
         text,
         Modifier.clip(CircleShape).background(if (on) dye.accent else Color.Transparent).clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 11.dp),
         color = if (on) dye.ground else dye.ink,
         style = MaterialTheme.typography.titleMedium,
     )
+}
+
+/** Shared modal sheet for writing or editing a private handwritten memory note on any photo/video. */
+@Composable
+fun NoteEditorSheet(media: Media, existing: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
+    var draft by remember(media.key) { mutableStateOf(existing) }
+    val dye = LocalDye.current
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = dye.ground, contentColor = dye.ink) {
+        Column(
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Photo(media, Modifier.size(54.dp).clip(RoundedCornerShape(10.dp)))
+                Column(Modifier.weight(1f)) {
+                    Text("Memory note", style = MaterialTheme.typography.titleLarge)
+                    Text(Dates.long(media.date()), style = MaterialTheme.typography.bodyMedium, color = dye.ink.copy(alpha = 0.75f))
+                }
+            }
+            if (draft.isNotBlank()) {
+                Box(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Paper).padding(horizontal = 14.dp, vertical = 10.dp),
+                ) {
+                    Text(draft, color = Pencil, fontFamily = Hand, fontSize = 28.sp, lineHeight = 30.sp)
+                }
+            }
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { if (it.length <= 160) draft = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Write something to resurface later...") },
+                maxLines = 3,
+            )
+            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (existing.isNotEmpty()) {
+                    TextButton({ onSave(""); onDismiss() }) { Text("Clear note") }
+                }
+                Spacer(Modifier.weight(1f))
+                TextButton(onDismiss) { Text("Cancel") }
+                MainButton("Save") { onSave(draft); onDismiss() }
+            }
+        }
+    }
+}
+
+/** Shared modal sheet for rendering & sharing an offline Polaroid or Film Frame PNG keepsake. */
+@Composable
+fun ShareCardSheet(media: Media, note: String?, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val dye = LocalDye.current
+    var busy by remember { mutableStateOf(false) }
+
+    fun share(style: KeepsakeArt.Style) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            KeepsakeArt(context).shareSingle(media, style, note)
+            busy = false
+            onDismiss()
+        }
+    }
+
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = dye.ground, contentColor = dye.ink) {
+        Column(
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Share keepsake card", style = MaterialTheme.typography.titleLarge)
+            Text("Rendered privately on your phone—nothing is uploaded.", style = MaterialTheme.typography.bodyMedium, color = dye.ink.copy(alpha = 0.75f))
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                MainButton(if (busy) "Rendering..." else "Polaroid print", Modifier.weight(1f), enabled = !busy) {
+                    share(KeepsakeArt.Style.POLAROID)
+                }
+                OutlinedButton(
+                    onClick = { share(KeepsakeArt.Style.FILM) },
+                    modifier = Modifier.weight(1f),
+                    enabled = !busy,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                ) {
+                    Text("Film stamp", style = MaterialTheme.typography.titleMedium)
+                }
+            }
+        }
+    }
 }

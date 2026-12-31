@@ -5,21 +5,26 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -37,6 +43,7 @@ import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.ourdays.memories.AppModel
 import app.ourdays.memories.R
 import app.ourdays.memories.Viewing
@@ -52,7 +59,11 @@ fun Viewer(viewing: Viewing, model: AppModel, onClose: () -> Unit) {
     }
     val pager = rememberPagerState(viewing.start.coerceIn(items.indices)) { items.size }
     var chrome by remember { mutableStateOf(true) }
+    var editingNote by remember { mutableStateOf<Media?>(null) }
+    var sharing by remember { mutableStateOf<Media?>(null) }
     val current = items[pager.currentPage.coerceIn(items.indices)]
+    val currentNote = model.notes[current.key]
+
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         HorizontalPager(pager, Modifier.fillMaxSize(), key = { items.getOrNull(it)?.key ?: it }, pageSpacing = 16.dp) { page ->
             val m = items.getOrNull(page) ?: return@HorizontalPager
@@ -78,15 +89,49 @@ fun Viewer(viewing: Viewing, model: AppModel, onClose: () -> Unit) {
             }
         }
         AnimatedVisibility(chrome || current.isVideo, Modifier.align(Alignment.BottomCenter), fadeIn(), fadeOut()) {
-            Row(Modifier.fillMaxWidth().background(BottomShade).navigationBarsPadding().padding(8.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                HeartButton(current.key in model.favourites) { model.toggleFavourite(current) }
-                Spacer(Modifier.weight(1f))
-                val away = viewing.hiddenOnes
-                androidx.compose.material3.TextButton({ model.setHidden(current, !away) }) {
-                    androidx.compose.material3.Text(if (away) "Show again" else "Hide", color = Color.White)
+            Column(Modifier.fillMaxWidth().background(BottomShade).navigationBarsPadding()) {
+                if (!currentNote.isNullOrBlank()) {
+                    Box(
+                        Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Paper.copy(alpha = 0.92f))
+                            .clickable { editingNote = current }
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                    ) {
+                        Text(currentNote, color = Pencil, fontFamily = Hand, fontSize = 25.sp, lineHeight = 27.sp)
+                    }
+                }
+                Row(Modifier.fillMaxWidth().padding(8.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    HeartButton(current.key in model.favourites) { model.toggleFavourite(current) }
+                    RoundButton(
+                        R.drawable.ic_note,
+                        if (currentNote.isNullOrBlank()) "Add note" else "Edit note",
+                        tint = if (currentNote.isNullOrBlank()) Color.White else LocalDye.current.accent,
+                    ) { editingNote = current }
+                    if (!viewing.hiddenOnes) {
+                        RoundButton(R.drawable.ic_share, "Share keepsake card", tint = Color.White) { sharing = current }
+                        RoundButton(R.drawable.ic_day, "Open that day", tint = Color.White) { model.openOuting(current) }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    val away = viewing.hiddenOnes
+                    TextButton({ model.setHidden(current, !away) }) {
+                        Text(if (away) "Show again" else "Hide", color = Color.White)
+                    }
                 }
             }
         }
+    }
+
+    editingNote?.let { m ->
+        NoteEditorSheet(
+            media = m,
+            existing = model.notes[m.key].orEmpty(),
+            onSave = { model.saveNote(m, it) },
+            onDismiss = { editingNote = null },
+        )
+    }
+    sharing?.let { m ->
+        ShareCardSheet(media = m, note = model.notes[m.key], onDismiss = { sharing = null })
     }
 }
 

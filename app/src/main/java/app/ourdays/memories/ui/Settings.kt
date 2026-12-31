@@ -66,6 +66,7 @@ fun SettingsScreen(model: AppModel, onAlbums: () -> Unit, onHidden: () -> Unit, 
     var notify by remember { mutableStateOf(store.notify) }
     var notifyAt by remember { mutableIntStateOf(store.notifyAt) }
     var onlyLoved by remember { mutableStateOf(store.widgetFavouritesOnly) }
+    var startOnFeed by remember { mutableStateOf(store.startTab == "feed") }
     var pickingTime by remember { mutableStateOf(false) }
 
     fun setNotify(on: Boolean) {
@@ -92,7 +93,30 @@ fun SettingsScreen(model: AppModel, onAlbums: () -> Unit, onHidden: () -> Unit, 
             label = { Text("Her name") }, singleLine = true,
         )
         DateLine("Her birthday", birthday) { birthday = it; store.birthday = it }
-        DateLine("Together since", together) { together = it; store.together = it }
+        val togetherExtra = together?.let { d ->
+            val days = Dates.daysTogether(d, LocalDate.now())
+            if (days > 0) " · Day %,d".format(Locale.ENGLISH, days) else ""
+        }.orEmpty()
+        DateLine("Together since", together, suffix = togetherExtra) {
+            together = it
+            store.together = it
+            model.refreshWidgets()
+        }
+
+        Heading("Experience")
+        Toggle("Open straight on Feed", "Start on the vertical TikTok-style stream instead of Today.", startOnFeed) {
+            startOnFeed = it
+            store.startTab = if (it) "feed" else "today"
+        }
+        Toggle("Feed video sound", "Start vertical Feed videos unmuted.", model.feedSound) {
+            model.setFeedSoundOn(it)
+        }
+        Toggle("Motion effects", "Shake to develop Polaroids and 3D tilt parallax & shimmer.", model.motionEffects) {
+            model.setMotionEffectsOn(it)
+        }
+        Toggle("Shake to shuffle", "Give the phone a firm shake on Today to deal another edition.", model.shakeToShuffle) {
+            model.setShakeToShuffleOn(it)
+        }
 
         Heading("Every day")
         Toggle("Daily notification", "Tells you what kind of edition is waiting.", notify) { on ->
@@ -155,9 +179,9 @@ private fun Toggle(title: String, detail: String, on: Boolean, onChange: (Boolea
 }
 
 @Composable
-private fun DateLine(title: String, value: LocalDate?, onChange: (LocalDate?) -> Unit) {
+private fun DateLine(title: String, value: LocalDate?, suffix: String = "", onChange: (LocalDate?) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    Line(title, value?.let(Dates::long) ?: "Not set") { open = true }
+    Line(title, value?.let { Dates.long(it) + suffix } ?: "Not set") { open = true }
     if (!open) return
     val state = rememberDatePickerState(value?.atStartOfDay()?.toInstant(ZoneOffset.UTC)?.toEpochMilli(), yearRange = 1950..LocalDate.now().year)
     DatePickerDialog(

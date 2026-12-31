@@ -3,7 +3,14 @@ package app.ourdays.memories.ui
 import android.graphics.Bitmap
 import android.util.Size
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -14,6 +21,9 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -94,5 +104,32 @@ fun DayTheme(target: Dye, content: @Composable () -> Unit) {
     )
     MaterialTheme(scheme, typography = type) {
         CompositionLocalProvider(LocalDye provides now, LocalContentColor provides now.ink, content = content)
+    }
+}
+
+/** A softly breathing radial ambient aura tinted by [LocalDye], giving screens living atmospheric depth. */
+@Composable
+fun AmbientAura(modifier: Modifier = Modifier, intensity: Float = 0.28f) {
+    val dye = LocalDye.current
+    val transition = rememberInfiniteTransition(label = "aura")
+    val drift by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(9000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "auraDrift",
+    )
+    Canvas(modifier.fillMaxSize()) {
+        val c1 = Offset(size.width * (0.22f + 0.56f * drift), size.height * (0.16f + 0.14f * (1f - drift)))
+        val c2 = Offset(size.width * (0.78f - 0.52f * drift), size.height * (0.78f - 0.18f * drift))
+        drawCircle(
+            Brush.radialGradient(listOf(dye.accent.copy(alpha = intensity), Color.Transparent), c1, size.maxDimension * 0.65f),
+            radius = size.maxDimension * 0.65f,
+            center = c1,
+        )
+        drawCircle(
+            Brush.radialGradient(listOf(dye.raised.copy(alpha = intensity * 1.15f), Color.Transparent), c2, size.maxDimension * 0.58f),
+            radius = size.maxDimension * 0.58f,
+            center = c2,
+        )
     }
 }

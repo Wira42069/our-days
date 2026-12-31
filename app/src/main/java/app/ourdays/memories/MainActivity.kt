@@ -59,9 +59,12 @@ class MainActivity : ComponentActivity() {
     /** Saves each widget style in a square and a wide shape, for checking by eye. */
     private fun drawEveryWidget() {
         val photos = ourDays.daily.widgetSet(ourDays.daily.pool())
+        val sampleNotes = photos.firstOrNull()?.let { mapOf(it.key to "Best afternoon") } ?: emptyMap()
+        val sampleTogether = ourDays.store.together ?: LocalDate.now().minusDays(420)
+        val count = WidgetArt.Style.entries.size
         for ((name, w, h) in listOf(Triple("square", 700, 760), Triple("wide", 1000, 460))) {
-            repeat(4) { i ->
-                val art = WidgetArt(this).draw(photos, i, w, h, LocalDate.now().plusDays(i.toLong())) ?: return@repeat
+            repeat(count) { i ->
+                val art = WidgetArt(this).draw(photos, i, w, h, LocalDate.now().plusDays(i.toLong()), sampleNotes, sampleTogether) ?: return@repeat
                 File(getExternalFilesDir(null), "widget-$name-$i.png").outputStream().use { art.compress(Bitmap.CompressFormat.PNG, 100, it) }
             }
         }

@@ -11,6 +11,16 @@ class Daily(private val store: Store, private val gallery: Gallery) {
         return gallery.load(store.albums).filter { it.key !in hidden }
     }
 
+    fun picker(pool: List<Media>, seed: Long, today: LocalDate = LocalDate.now()): Picker = Picker(
+        today = today,
+        pool = pool,
+        seen = store.seen(),
+        favourites = store.favourites(),
+        random = Random(seed),
+        notes = store.notes(),
+        hues = store.hues(),
+    )
+
     @Synchronized
     fun issue(pool: List<Media>, today: LocalDate = LocalDate.now()): Issue? {
         if (pool.isEmpty()) return null
@@ -26,7 +36,7 @@ class Daily(private val store: Store, private val gallery: Gallery) {
     }
 
     private fun create(pool: List<Media>, today: LocalDate, turn: Int, forced: Edition?): Issue {
-        val picker = Picker(today, pool, store.seen(), store.favourites(), Random(today.toEpochDay() * 1000 + turn))
+        val picker = picker(pool, today.toEpochDay() * 1000 + turn, today)
         val special = Picker.special(today, store.name, store.birthday, store.together).takeIf { turn == 0 }
         val recent = store.recentEditions
         val edition = when {
@@ -46,7 +56,7 @@ class Daily(private val store: Store, private val gallery: Gallery) {
         store.loadWidgetSet(day, pool).ifEmpty { null }?.let { return it }
         val favourites = store.favourites()
         val from = if (store.widgetFavouritesOnly) pool.filter { it.key in favourites }.ifEmpty { pool } else pool
-        return Picker(today, from, store.seen(), favourites, Random(day)).widgetSet(8)
+        return Picker(today, from, store.seen(), favourites, Random(day), notes = store.notes()).widgetSet(8)
             .also { store.saveWidgetSet(day, it) }
     }
 }

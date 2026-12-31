@@ -45,15 +45,18 @@ class MemoryWidget : AppWidgetProvider() {
             val ids = manager.getAppWidgetIds(ComponentName(context, MemoryWidget::class.java))
             if (ids.isEmpty()) return
             val daily = context.ourDays.daily
+            val store = context.ourDays.store
             val today = LocalDate.now()
             val photos = daily.widgetSet(daily.pool(), today)
+            val notes = store.notes()
+            val together = store.together
             val slot = LocalTime.now().hour / HOURS_PER_PHOTO
             ids.forEachIndexed { i, id ->
                 val views = RemoteViews(context.packageName, R.layout.widget)
                 val shown = photos.getOrNull(if (photos.isEmpty()) -1 else (slot + i) % photos.size)
                 val art = shown?.let {
                     val (w, h) = size(context, manager.getAppWidgetOptions(id))
-                    WidgetArt(context).draw(photos, slot + i, w, h, today)
+                    WidgetArt(context).draw(photos, slot + i, w, h, today, notes, together)
                 }
                 views.setViewVisibility(R.id.widget_empty, if (art == null) View.VISIBLE else View.GONE)
                 views.setViewVisibility(R.id.widget_image, if (art == null) View.GONE else View.VISIBLE)

@@ -8,22 +8,74 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
 
-/** Settings, favourites, hidden items and viewing history. All of it stays on the phone. */
+/** Settings, favourites, hidden items, memory notes, colour cache and viewing history. All stays on the phone. */
 class Store(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
-    private val db = object : SQLiteOpenHelper(context, "marks.db", null, 1) {
+    private val db = object : SQLiteOpenHelper(context, "marks.db", null, 2) {
         override fun onCreate(db: SQLiteDatabase) {
-            db.execSQL("CREATE TABLE mark(key TEXT PRIMARY KEY, favourite INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0, seen_on INTEGER)")
+            db.execSQL(
+                "CREATE TABLE mark(key TEXT PRIMARY KEY, favourite INTEGER NOT NULL DEFAULT 0, " +
+                    "hidden INTEGER NOT NULL DEFAULT 0, seen_on INTEGER, note TEXT, note_at INTEGER)",
+            )
             db.execSQL("CREATE TABLE file_date(key TEXT PRIMARY KEY, taken INTEGER NOT NULL)")
+            db.execSQL("CREATE TABLE photo_hue(key TEXT PRIMARY KEY, hue REAL NOT NULL, sat REAL NOT NULL, light REAL NOT NULL)")
         }
 
-        override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) = Unit
+        override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) {
+            if (from < 2) {
+                db.execSQL("ALTER TABLE mark ADD COLUMN note TEXT")
+                db.execSQL("ALTER TABLE mark ADD COLUMN note_at INTEGER")
+                db.execSQL("CREATE TABLE IF NOT EXISTS photo_hue(key TEXT PRIMARY KEY, hue REAL NOT NULL, sat REAL NOT NULL, light REAL NOT NULL)")
+            }
+        }
     }
 
     fun favourites() = keys("favourite = 1")
     fun hidden() = keys("hidden = 1")
     fun setFavourite(key: String, on: Boolean) = put("favourite", key, if (on) 1 else 0)
     fun setHidden(key: String, on: Boolean) = put("hidden", key, if (on) 1 else 0)
+
+    fun notes(): Map<String, String> = buildMap {
+        db.readableDatabase.rawQuery("SELECT key, note FROM mark WHERE note IS NOT NULL AND note != ''", null).use {
+            while (it.moveToNext()) put(it.getString(0), it.getString(1))
+        }
+    }
+
+    fun noteDates(): Map<String, Long> = buildMap {
+        db.readableDatabase.rawQuery("SELECT key, note_at FROM mark WHERE note IS NOT NULL AND note != '' AND note_at IS NOT NULL", null).use {
+            while (it.moveToNext()) put(it.getString(0), it.getLong(1))
+        }
+    }
+
+    fun setNote(key: String, text: String, day: Long) {
+        val clean = text.trim()
+        if (clean.isEmpty()) {
+            db.writableDatabase.execSQL(
+                "INSERT INTO mark(key, note, note_at) VALUES(?, NULL, NULL) ON CONFLICT(key) DO UPDATE SET note = NULL, note_at = NULL",
+                arrayOf<Any>(key),
+            )
+        } else {
+            db.writableDatabase.execSQL(
+                "INSERT INTO mark(key, note, note_at) VALUES(?, ?, ?) ON CONFLICT(key) DO UPDATE SET note = excluded.note, note_at = excluded.note_at",
+                arrayOf<Any>(key, clean, day),
+            )
+        }
+    }
+
+    fun hues(): Map<String, HueInfo> = buildMap {
+        db.readableDatabase.rawQuery("SELECT key, hue, sat, light FROM photo_hue", null).use {
+            while (it.moveToNext()) put(it.getString(0), HueInfo(it.getFloat(1), it.getFloat(2), it.getFloat(3)))
+        }
+    }
+
+    fun saveHues(map: Map<String, HueInfo>) = transaction {
+        map.forEach { (key, info) ->
+            db.writableDatabase.execSQL(
+                "INSERT OR REPLACE INTO photo_hue(key, hue, sat, light) VALUES(?, ?, ?, ?)",
+                arrayOf<Any>(key, info.hue, info.sat, info.light),
+            )
+        }
+    }
 
     fun seen(): Map<String, Long> = buildMap {
         db.readableDatabase.rawQuery("SELECT key, seen_on FROM mark WHERE seen_on IS NOT NULL", null).use {
@@ -99,10 +151,30 @@ class Store(context: Context) {
         get() = prefs.getBoolean("widgetFavourites", false)
         set(v) = prefs.edit { putBoolean("widgetFavourites", v).remove("widget") }
 
+    /** Landing tab on launch: "today" (default) or "feed". */
+    var startTab: String
+        get() = prefs.getString("startTab", "today") ?: "today"
+        set(v) = prefs.edit { putString("startTab", v) }
+
+    /** Whether Feed videos start with audio unmuted. */
+    var feedSound: Boolean
+        get() = prefs.getBoolean("feedSound", false)
+        set(v) = prefs.edit { putBoolean("feedSound", v) }
+
+    /** Enables accelerometer shake-to-develop & gyroscope 3D tilt parallax/shimmer. */
+    var motionEffects: Boolean
+        get() = prefs.getBoolean("motionEffects", true)
+        set(v) = prefs.edit { putBoolean("motionEffects", v) }
+
+    /** Opt-in: shaking the phone on Today deals another edition. */
+    var shakeToShuffle: Boolean
+        get() = prefs.getBoolean("shakeToShuffle", false)
+        set(v) = prefs.edit { putBoolean("shakeToShuffle", v) }
+
     /** Editions already used, newest first. */
     var recentEditions: List<Edition>
         get() = prefs.getString("recent", "").orEmpty().split(",").mapNotNull { n -> Edition.entries.find { it.name == n } }
-        set(v) = prefs.edit { putString("recent", v.take(12).joinToString(",") { it.name }) }
+        set(v) = prefs.edit { putString("recent", v.take(18).joinToString(",") { it.name }) }
 
     fun saveIssue(issue: Issue) = prefs.edit {
         putString(
@@ -120,12 +192,16 @@ class Store(context: Context) {
         val byKey = pool.associateBy { it.key }
         val edition = Edition.valueOf(o.getString("edition"))
         val slots = o.getJSONArray("keys").strings().map { byKey[it] }
-        val items = if (edition == Edition.THEN_NOW) {
-            slots.chunked(2).filter { it.size == 2 && null !in it }.flatten().filterNotNull()
-        } else {
-            slots.filterNotNull()
+        val items = when (edition) {
+            Edition.THEN_NOW -> slots.chunked(2).filter { it.size == 2 && null !in it }.flatten().filterNotNull()
+            else -> slots.filterNotNull()
         }
-        if (items.isEmpty()) null
+        val minNeeded = when (edition) {
+            Edition.BRACKET, Edition.BOOTH -> 4
+            Edition.COLOR_MATCH -> 3
+            else -> 1
+        }
+        if (items.size < minNeeded) null
         else Issue(day, o.getInt("turn"), edition, o.getString("headline"), o.getString("note"), items)
     }.getOrNull()
 

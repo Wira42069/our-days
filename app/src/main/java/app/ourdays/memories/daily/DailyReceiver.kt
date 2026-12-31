@@ -73,11 +73,19 @@ class DailyReceiver : BroadcastReceiver() {
         Edition.GUESS -> "Guess when" to "Do you remember which month this was?"
         Edition.SCRATCH -> "You have a scratch card" to "There's a photo of her under the foil."
         Edition.REEL -> issue.headline to "Today's reel is ready to play."
+        Edition.DARKROOM -> "A print in the darkroom" to "Shake your phone to develop today's Polaroid."
+        Edition.POSTCARD -> "A postcard is waiting" to "Flip it over to read or leave a handwritten note."
+        Edition.COLOR_MATCH -> issue.headline to "Memories across time sharing one colour aura."
+        Edition.BRACKET -> "Keep one" to "Pick today's champion in a quick memory bracket."
+        Edition.BOOTH -> "Photo booth strip" to "Tilt to catch the shimmer—ready to share."
+        Edition.CONSTELLATION -> "Your constellation" to "Trace a comet across a star map of your days."
+        Edition.TIME_MACHINE -> "Spin the time machine" to "Turn the dial to jump across your months."
+        Edition.SPOTLIGHT -> "Lantern in the dark" to "Sweep through fireflies to wake a memory."
     }
 
-    /** The scratch card would be no fun with its photo in the notification. */
+    /** Mystery reveal editions would be spoiled by showing the photo in the notification. */
     private fun picture(context: Context, issue: Issue): Bitmap? =
-        if (issue.edition == Edition.SCRATCH) null
+        if (issue.edition in setOf(Edition.SCRATCH, Edition.DARKROOM, Edition.SPOTLIGHT)) null
         else runCatching { context.contentResolver.loadThumbnail(issue.items.first().uri, Size(900, 900), null) }.getOrNull()
 
     companion object {
