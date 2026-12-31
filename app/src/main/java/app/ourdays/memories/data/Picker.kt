@@ -184,7 +184,9 @@ class Picker(
             outings().forEach { run -> run.forEach { put(it.key, run.size) } }
         }
         val freshFirst = filtered.filter { it.key !in excludeKeys }.ifEmpty { filtered }
-        val ranked = freshFirst.sortedByDescending { score(it) + random.nextDouble() * 1.4 }
+        val ranked = freshFirst.map { it to (score(it) + random.nextDouble() * 1.4) }
+            .sortedByDescending { it.second }
+            .map { it.first }
         val memories = ranked.take(count).ifEmpty { filtered.shuffled(random).take(count) }
 
         val out = mutableListOf<FeedEntry>()
