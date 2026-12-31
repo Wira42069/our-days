@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.ourdays.memories.R
 import app.ourdays.memories.data.Dates
 import app.ourdays.memories.data.Issue
 import app.ourdays.memories.data.Media

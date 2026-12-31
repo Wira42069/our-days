@@ -89,8 +89,8 @@ fun Photo(
     scale: ContentScale = ContentScale.Crop,
     alignment: Alignment = UpperCentre,
     detail: Int? = null,
-    colorFilter: ColorFilter? = null,
     onReady: (() -> Unit)? = null,
+    colorFilter: ColorFilter? = null,
 ) {
     val context = LocalContext.current
     val request = remember(media.uri, detail) { request(context, media, detail) }

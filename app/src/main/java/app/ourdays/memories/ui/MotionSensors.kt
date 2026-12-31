@@ -33,7 +33,8 @@ fun ShakeListener(
     DisposableEffect(context, enabled, threshold, minGapMs) {
         if (!enabled) return@DisposableEffect onDispose {}
         val manager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
-        val sensor = manager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+            ?: return@DisposableEffect onDispose {}
+        val sensor = manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
             ?: return@DisposableEffect onDispose {}
         var lastTime = 0L
         var gravity = 9.81f
@@ -73,8 +74,9 @@ fun rememberTiltState(enabled: Boolean): State<Offset> {
             return@DisposableEffect onDispose {}
         }
         val manager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
-        val sensor = manager?.getDefaultSensor(Sensor.TYPE_GRAVITY)
-            ?: manager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+            ?: return@DisposableEffect onDispose {}
+        val sensor = manager.getDefaultSensor(Sensor.TYPE_GRAVITY)
+            ?: manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
             ?: return@DisposableEffect onDispose {}
         var sx = 0f
         var sy = 0f
